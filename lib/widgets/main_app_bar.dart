@@ -153,20 +153,20 @@ class _MainAppBarState extends ConsumerState<MainAppBar> with SingleTickerProvid
                     ),
                   ),
                 ],
-                SizedBox(width: isMobile ? 2 : 4),
-                _buildRoundButton(
-                  context, 
-                  Icons.lock_outline_rounded, 
-                  () {
-                    HapticFeedback.mediumImpact();
-                    ref.read(passcodeUnlockedProvider.notifier).state = false;
-                  },
-                  isDark: isHeaderDark,
-                  size: isMobile ? 32 : 42,
-                  iconSize: isMobile ? 16 : 20,
-                  tooltip: 'Lock System',
-                ),
                 if (!isMobile) ...[
+                  SizedBox(width: isMobile ? 2 : 4),
+                  _buildRoundButton(
+                    context, 
+                    Icons.lock_outline_rounded, 
+                    () {
+                      HapticFeedback.mediumImpact();
+                      ref.read(passcodeUnlockedProvider.notifier).state = false;
+                    },
+                    isDark: isHeaderDark,
+                    size: 36,
+                    iconSize: 18,
+                    tooltip: 'Lock System',
+                  ),
                   const SizedBox(width: 4),
                   _buildRoundButton(
                     context, 
@@ -280,6 +280,13 @@ class _MainAppBarState extends ConsumerState<MainAppBar> with SingleTickerProvid
     final textColor = isDark ? Colors.white : const Color(0xFF0F172A);
     final subtextColor = isDark ? Colors.white.withValues(alpha: 0.7) : const Color(0xFF475569);
 
+    String displayTitle = widget.title;
+    if (isMobile) {
+      if (displayTitle.startsWith('Barbershop')) {
+        displayTitle = 'Barbershop Ops';
+      }
+    }
+
     return Column(
       key: const ValueKey('brand_info'),
       mainAxisAlignment: MainAxisAlignment.center,
@@ -290,12 +297,12 @@ class _MainAppBarState extends ConsumerState<MainAppBar> with SingleTickerProvid
           children: [
             Flexible(
               child: Text(
-                widget.title,
+                displayTitle,
                 style: GoogleFonts.oswald(
-                  fontSize: isMobile ? 15 : 19,
+                  fontSize: isMobile ? 14 : 19,
                   fontWeight: FontWeight.bold,
                   color: textColor,
-                  letterSpacing: isMobile ? 0.3 : 0.8,
+                  letterSpacing: isMobile ? 0.2 : 0.8,
                 ),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,

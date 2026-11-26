@@ -921,22 +921,36 @@ class _BarbershopDashboardState extends ConsumerState<BarbershopDashboard> with 
 
   Widget _buildStatCard(String title, String value, IconData icon, Color color) {
     return Card(
+      elevation: 1,
       child: Padding(
-        padding: const EdgeInsets.all(AppSpacing.m),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
         child: Row(
           children: [
             CircleAvatar(
+              radius: 18,
               backgroundColor: color.withValues(alpha: 0.1),
-              child: Icon(icon, color: color),
+              child: Icon(icon, color: color, size: 18),
             ),
-            const SizedBox(width: AppSpacing.m),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(title, style: const TextStyle(fontSize: 12, color: Colors.grey)),
-                const SizedBox(height: 4),
-                Text(value, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-              ],
+            const SizedBox(width: 8),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    title,
+                    style: const TextStyle(fontSize: 11, color: Colors.grey),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  const SizedBox(height: 2),
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Text(value, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                  ),
+                ],
+              ),
             ),
           ],
         ),
@@ -2712,13 +2726,55 @@ class _BarbershopDashboardState extends ConsumerState<BarbershopDashboard> with 
               !name.contains('BATTERY');
 
           if (isBarberItem) {
-            totalServicesAll += item.quantity.toInt();
+            final qty = item.quantity.toInt();
+            totalServicesAll += qty;
             final itemGross = item.priceAtSale * item.quantity;
             totalGrossAll += itemGross;
             final itemComm = item.product.serviceCommission > 0
                 ? (item.product.serviceCommission * item.quantity)
                 : (itemGross * 0.4);
             totalCommissionAll += itemComm;
+
+            // Attribute sales items to individual barbers in summariesMap so barber rows match top cards!
+            String targetBarber = barberNames.isNotEmpty ? barberNames.first : 'Staff Stylist';
+            final cashier = sale.cashierName;
+            if (cashier.isNotEmpty) {
+              final rawName = cashier.contains('(') ? cashier.split('(').first.trim() : cashier.trim();
+              for (final bName in barberNames) {
+                if (bName.toLowerCase().contains(rawName.toLowerCase()) || rawName.toLowerCase().contains(bName.toLowerCase())) {
+                  targetBarber = bName;
+                  break;
+                }
+              }
+            }
+
+            final existingSummary = summariesMap[targetBarber];
+            if (existingSummary != null) {
+              final updatedServicesByType = Map<String, int>.from(existingSummary.servicesByType);
+              updatedServicesByType[item.product.name] = (updatedServicesByType[item.product.name] ?? 0) + qty;
+
+              summariesMap[targetBarber] = BarberCommissionSummary(
+                barberName: existingSummary.barberName,
+                totalServices: existingSummary.totalServices + qty,
+                grossSales: existingSummary.grossSales + itemGross,
+                totalCommission: existingSummary.totalCommission + itemComm,
+                totalTips: existingSummary.totalTips,
+                totalEarnings: existingSummary.totalEarnings + itemComm,
+                records: existingSummary.records,
+                servicesByType: updatedServicesByType,
+              );
+            } else {
+              summariesMap[targetBarber] = BarberCommissionSummary(
+                barberName: targetBarber,
+                totalServices: qty,
+                grossSales: itemGross,
+                totalCommission: itemComm,
+                totalTips: 0.0,
+                totalEarnings: itemComm,
+                records: [],
+                servicesByType: {item.product.name: qty},
+              );
+            }
           }
         }
       }
@@ -2810,7 +2866,7 @@ class _BarbershopDashboardState extends ConsumerState<BarbershopDashboard> with 
                     children: [
                       Expanded(
                         child: _buildCommissionKpiCard(
-                          title: 'SERVICES COMPLETED',
+                          title: 'SERVICES',
                           value: '$totalServicesAll Services',
                           subtitle: 'Cuts, shaves, dye & facials',
                           icon: Icons.content_cut_rounded,
@@ -2820,7 +2876,7 @@ class _BarbershopDashboardState extends ConsumerState<BarbershopDashboard> with 
                       const SizedBox(width: 8),
                       Expanded(
                         child: _buildCommissionKpiCard(
-                          title: 'GROSS SERVICE SALES',
+                          title: 'GROSS SALES',
                           value: currencyFormat.format(totalGrossAll),
                           subtitle: 'Total billed revenue',
                           icon: Icons.attach_money_rounded,
@@ -2834,7 +2890,7 @@ class _BarbershopDashboardState extends ConsumerState<BarbershopDashboard> with 
                     children: [
                       Expanded(
                         child: _buildCommissionKpiCard(
-                          title: 'COMMISSION EARNED',
+                          title: 'COMMISSION',
                           value: currencyFormat.format(totalCommissionAll),
                           subtitle: 'Standard ~40% split',
                           icon: Icons.account_balance_wallet_rounded,
@@ -2844,7 +2900,7 @@ class _BarbershopDashboardState extends ConsumerState<BarbershopDashboard> with 
                       const SizedBox(width: 8),
                       Expanded(
                         child: _buildCommissionKpiCard(
-                          title: 'TOTAL PAYOUT (+TIPS)',
+                          title: 'TOTAL PAYOUT',
                           value: currencyFormat.format(totalPayoutAll),
                           subtitle: 'Includes ${currencyFormat.format(totalTipsAll)} tips',
                           icon: Icons.payments_rounded,
@@ -2908,9 +2964,141 @@ class _BarbershopDashboardState extends ConsumerState<BarbershopDashboard> with 
                   ? const Center(child: Text('No stylist records found for this period.'))
                   : ListView.separated(
                       itemCount: summaries.length,
-                      separatorBuilder: (_, _) => const Divider(height: 1),
+                      separatorBuilder: (_, _) => const SizedBox(height: 8),
                       itemBuilder: (context, index) {
                         final summary = summaries[index];
+
+                        if (isMobile) {
+                          // Mobile Responsive Layout for Stylist Earnings
+                          return Container(
+                            padding: const EdgeInsets.all(12),
+                            decoration: BoxDecoration(
+                              color: Colors.grey.shade50,
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(color: Colors.grey.shade200),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                // Top Row: Avatar, Barber Name, Cuts Badge & Total Earnings
+                                Row(
+                                  children: [
+                                    CircleAvatar(
+                                      radius: 20,
+                                      backgroundColor: const Color(0xFF1565C0),
+                                      child: Text(
+                                        summary.barberName.isNotEmpty ? summary.barberName[0].toUpperCase() : 'B',
+                                        style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.white, fontSize: 15),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 10),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            summary.barberName,
+                                            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
+                                          const SizedBox(height: 2),
+                                          Container(
+                                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
+                                            decoration: BoxDecoration(
+                                              color: Colors.blue.withValues(alpha: 0.1),
+                                              borderRadius: BorderRadius.circular(4),
+                                            ),
+                                            child: Text(
+                                              '${summary.totalServices} cuts/services',
+                                              style: const TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: Color(0xFF1565C0)),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Column(
+                                      crossAxisAlignment: CrossAxisAlignment.end,
+                                      children: [
+                                        Text(
+                                          currencyFormat.format(summary.totalEarnings),
+                                          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: Colors.green),
+                                        ),
+                                        Text(
+                                          'Comm: ${currencyFormat.format(summary.totalCommission)}',
+                                          style: const TextStyle(fontSize: 11, color: Colors.grey),
+                                        ),
+                                      ],
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 10),
+                                const Divider(height: 1),
+                                const SizedBox(height: 8),
+
+                                // Subtitle Details
+                                Text(
+                                  'Gross Sales: ${currencyFormat.format(summary.grossSales)} • Fixed Comm: ${currencyFormat.format(summary.totalCommission)} • Tips: ${currencyFormat.format(summary.totalTips)}',
+                                  style: const TextStyle(fontSize: 12, color: Colors.black87),
+                                ),
+                                if (summary.servicesByType.isNotEmpty) ...[
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    summary.servicesByType.entries.map((e) => '${e.value} ${e.key}').join(', '),
+                                    style: const TextStyle(fontSize: 11, color: Colors.grey),
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ],
+                                const SizedBox(height: 10),
+
+                                // Action Buttons Row (Breakdown & Settle)
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: OutlinedButton.icon(
+                                        style: OutlinedButton.styleFrom(
+                                          padding: const EdgeInsets.symmetric(vertical: 8),
+                                          side: const BorderSide(color: Color(0xFF1565C0)),
+                                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
+                                        ),
+                                        icon: const Icon(Icons.receipt_long_rounded, size: 14, color: Color(0xFF1565C0)),
+                                        label: const Text('Breakdown', style: TextStyle(fontSize: 11, color: Color(0xFF1565C0))),
+                                        onPressed: () => _showBarberCommissionDetailsDialog(context, summary),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                      child: ElevatedButton.icon(
+                                        style: ElevatedButton.styleFrom(
+                                          backgroundColor: Colors.green.shade800,
+                                          foregroundColor: Colors.white,
+                                          padding: const EdgeInsets.symmetric(vertical: 8),
+                                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
+                                        ),
+                                        icon: const Icon(Icons.payments_outlined, size: 14),
+                                        label: const Text('Settle', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
+                                        onPressed: () {
+                                          final matching = staff.where((u) => '${u.firstName} ${u.surname}'.toLowerCase() == summary.barberName.toLowerCase() || u.firstName.toLowerCase() == summary.barberName.toLowerCase()).firstOrNull;
+                                          BarberSettlementDialog.show(
+                                            context: context,
+                                            ref: ref,
+                                            barberName: summary.barberName,
+                                            barberPhone: matching?.phone,
+                                            initialFilter: _commissionDateFilter == 'Custom Range' ? 'Today' : _commissionDateFilter,
+                                          );
+                                        },
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ),
+                          );
+                        }
+
+                        // Desktop Layout
                         return ListTile(
                           contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                           leading: CircleAvatar(
@@ -3045,7 +3233,7 @@ class _BarbershopDashboardState extends ConsumerState<BarbershopDashboard> with 
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
-                  title, 
+                  title,
                   style: TextStyle(fontSize: 9, fontWeight: FontWeight.bold, color: color, letterSpacing: 0.3),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
@@ -3056,9 +3244,9 @@ class _BarbershopDashboardState extends ConsumerState<BarbershopDashboard> with 
                   child: Text(value, style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: color)),
                 ),
                 Text(
-                  subtitle, 
-                  style: const TextStyle(fontSize: 9, color: Colors.grey), 
-                  maxLines: 1, 
+                  subtitle,
+                  style: const TextStyle(fontSize: 9, color: Colors.grey),
+                  maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
               ],
@@ -3384,14 +3572,14 @@ class _BarbershopDashboardState extends ConsumerState<BarbershopDashboard> with 
                       unselectedLabelColor: Colors.grey,
                       indicatorColor: theme.colorScheme.primary,
                       tabs: [
-                        const Tab(icon: Icon(Icons.queue), text: 'Live Customer Queue'),
+                        Tab(icon: const Icon(Icons.queue), text: isMobile ? 'Queue' : 'Live Customer Queue'),
                         Tab(
                           icon: Badge.count(
                             count: todayAppointments.where((a) => a.status == 'Scheduled').length,
                             isLabelVisible: todayAppointments.where((a) => a.status == 'Scheduled').isNotEmpty,
                             child: const Icon(Icons.calendar_month),
                           ),
-                          text: 'Appointments Schedule',
+                          text: isMobile ? 'Bookings' : 'Appointments Schedule',
                         ),
                         Tab(
                           icon: Badge.count(
@@ -3399,15 +3587,15 @@ class _BarbershopDashboardState extends ConsumerState<BarbershopDashboard> with 
                             isLabelVisible: allRecords.isNotEmpty,
                             child: const Icon(Icons.receipt_long),
                           ),
-                          text: 'Shaving & Records',
+                          text: isMobile ? 'Records' : 'Shaving & Records',
                         ),
-                        const Tab(icon: Icon(Icons.design_services), text: 'Services Catalog'),
-                        const Tab(icon: Icon(Icons.badge), text: 'Barber Commissions'),
+                        Tab(icon: const Icon(Icons.design_services), text: isMobile ? 'Services' : 'Services Catalog'),
+                        Tab(icon: const Icon(Icons.badge), text: isMobile ? 'Commissions' : 'Barber Commissions'),
                       ],
                     ),
                     const SizedBox(height: AppSpacing.m),
                     SizedBox(
-                      height: 600,
+                      height: isMobile ? 900 : 650,
                       child: TabBarView(
                         controller: _tabController,
                         children: [

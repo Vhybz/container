@@ -57,13 +57,13 @@ class SupabaseConfig {
       }
 
       // 1. Initialize standard Supabase instance
-      // This automatically sets up SharedPreferences for Auth
+      // Use implicit auth flow on Web for 100% compatibility with iOS Safari Standalone PWA
       await Supabase.initialize(
         url: cleanUrl,
         publishableKey: cleanKey, 
         debug: kDebugMode,
         authOptions: const FlutterAuthClientOptions(
-          authFlowType: AuthFlowType.pkce,
+          authFlowType: kIsWeb ? AuthFlowType.implicit : AuthFlowType.pkce,
         ),
       );
       

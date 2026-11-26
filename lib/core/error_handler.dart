@@ -23,7 +23,7 @@ class ErrorHandler {
         behavior: SnackBarBehavior.floating,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
         margin: const EdgeInsets.all(12),
-        duration: const Duration(seconds: 3),
+        duration: const Duration(seconds: 2),
         action: onRetry != null
             ? SnackBarAction(
                 label: 'RETRY',

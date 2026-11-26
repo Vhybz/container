@@ -6,6 +6,7 @@ import 'sale_provider.dart';
 import 'till_provider.dart';
 import 'user_provider.dart';
 import 'sms_service.dart';
+import 'barber_records_provider.dart';
 import '../models/user_model.dart';
 import '../models/sale_model.dart';
 
@@ -35,16 +36,30 @@ class DailyReminderService {
         return;
       }
 
-      // 3. Check if there were any sales today
+      // 3. Check if there were any sales today (POS Sales + Barber Service Records)
       final allSales = ref.read(saleHistoryProvider);
-      final todaySalesTotal = allSales
+      final todayPosSales = allSales
           .where((s) => 
             s.timestamp.year == now.year && 
             s.timestamp.month == now.month && 
             s.timestamp.day == now.day &&
             s.status != SaleStatus.cancelled &&
-            s.status != SaleStatus.reversed)
-          .fold(0.0, (sum, s) => sum + s.totalAmount);
+            s.status != SaleStatus.reversed);
+
+      final posSalesTotal = todayPosSales.fold(0.0, (sum, s) => sum + s.totalAmount);
+      final posSaleIds = todayPosSales.map((s) => s.id).toSet();
+
+      // Include Barber Service Records for today that are not already linked to a POS sale
+      final allBarberRecords = ref.read(barberRecordsProvider);
+      final unlinkedBarberTotal = allBarberRecords
+          .where((r) => 
+            r.timestamp.year == now.year && 
+            r.timestamp.month == now.month && 
+            r.timestamp.day == now.day &&
+            (r.saleId == null || !posSaleIds.contains(r.saleId)))
+          .fold(0.0, (sum, r) => sum + r.price);
+
+      final todaySalesTotal = posSalesTotal + unlinkedBarberTotal;
 
       if (todaySalesTotal <= 0) {
         debugPrint('Daily Reminder: No sales today. Skipping SMS.');

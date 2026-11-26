@@ -786,7 +786,7 @@ class _StaffManagementScreenState extends ConsumerState<StaffManagementScreen> {
                     SnackBar(
                       content: Text('Delete failed: $errorMsg'),
                       backgroundColor: Colors.red,
-                      duration: const Duration(seconds: 5),
+                      duration: const Duration(seconds: 2),
                     ),
                   );
                 }
